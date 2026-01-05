@@ -43,18 +43,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String requestURI = request.getRequestURI();
         String requestMethod = request.getMethod();
-        log.info("===========================================");
-        log.info("[JWT Filter] 필터 진입 - Method: {}, URI: {}", requestMethod, requestURI);
-        log.info("[JWT Filter] Remote Address: {}", request.getRemoteAddr());
-        log.info("===========================================");
+        log.debug("[JWT] 진입 - {} {} (remote={})", requestMethod, requestURI, request.getRemoteAddr());
 
         // 로그인/회원가입/소셜 인증 관련 요청은 JWT 검사 없이 통과
         if (requestURI.startsWith("/login")
                 || requestURI.startsWith("/register")
                 || requestURI.startsWith("/oauth2")
                 || requestURI.startsWith("/login/oauth2")
-                || requestURI.startsWith("/oauth/callback")) {
-            log.debug("[JWT Filter] 인증 불필요 경로 통과: {}", requestURI);
+                || requestURI.startsWith("/oauth/callback")) { // 소셜 코드 교환 엔드포인트도 JWT 검사 생략
+            log.debug("[JWT] 인증 불필요 경로, 필터 통과: {}", requestURI);
             chain.doFilter(request, response); // 요청 응답을 chain.doFilter() 통해서 넘겨야 다음 작업이 진행됨 / 호출하지 않으면 다음 필터로 이동 x
             return; // 리턴 통해 다음 코드를 실행시키지 않고 종료
         }
