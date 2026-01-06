@@ -55,7 +55,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         }
     }
 
-        // 로그인 성공시 jwt 토큰 생성하고 응답에 추가하는 메서드
+    // 로그인 성공시 jwt 토큰 생성하고 응답에 추가하는 메서드
     private void loginSuccess(HttpServletResponse response, CustomOAuth2User customOAuth2User) throws IOException {
         // 토큰 생성 로직
         String accessToken = jwtService.createAccessToken(customOAuth2User.getEmail(), customOAuth2User.getProvider());

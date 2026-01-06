@@ -103,19 +103,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 일치하면 리프레시 토큰 값도 새로 발급 받음
         String newRefreshToken = newRefreshToken(user);
 
-        // 액세스 토큰 새로 발급: 로컬(LOCAL)은 userNum 기반, 소셜은 email + provider 기반
-        String provider = user.getProvider();
-        String newAccessToken;
-        if (provider == null || "LOCAL".equalsIgnoreCase(provider)) {
-            newAccessToken = jwtService.createAccessTokenByUserNum(user.getUserNum());
+                    // 액세스 토큰 새로 발급: 로컬(LOCAL)은 userNum 기반, 소셜은 email + provider 기반
+                    String provider = user.getProvider();
+                    String newAccessToken;
+                    if (provider == null || "LOCAL".equalsIgnoreCase(provider)) {
+                        newAccessToken = jwtService.createAccessTokenByUserNum(user.getUserNum());
             log.info("[JWT Filter] LOCAL 사용자에 대한 AccessToken 재발급 완료: userNum = {}", user.getUserNum());
-        } else {
-            newAccessToken = jwtService.createAccessToken(user.getEmail(), provider);
+                    } else {
+                        newAccessToken = jwtService.createAccessToken(user.getEmail(), provider);
             log.info("[JWT Filter] 소셜 사용자에 대한 AccessToken 재발급 완료: email = {}, provider = {}", user.getEmail(), provider);
-        }
+                    }
 
-        // AT, RT를 헤더에 담아서 응답 (메서드 시그니처: (response, accessToken, refreshToken))
-        jwtService.sendRefreshToken(response, newAccessToken, newRefreshToken);
+                    // AT, RT를 헤더에 담아서 응답 (메서드 시그니처: (response, accessToken, refreshToken))
+                    jwtService.sendRefreshToken(response, newAccessToken, newRefreshToken);
         log.info("[JWT Filter] AccessToken / RefreshToken 재발급 완료, 응답 전송");
     }
 

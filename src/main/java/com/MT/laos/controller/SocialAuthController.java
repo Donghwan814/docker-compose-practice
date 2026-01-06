@@ -34,15 +34,23 @@ public class SocialAuthController {
     @PostMapping("/callback/google")
     public ResponseEntity<?> googleLogin(@RequestBody GoogleAuthCodeDTO dto) {
         try {
-            log.info("[Google OAuth] /oauth/callback/google 요청 수신");
+            log.info("[Google OAuth] /oauth/callback/google 요청 수신, code 수신 여부 = {}", dto.getCode() != null);
             AuthTokensDTO tokens = googleOAuthService.loginWithCode(dto.getCode());
             return ResponseEntity.ok(tokens);
         } catch (IllegalArgumentException e) {
+            // 클라이언트가 잘못된 요청을 보낸 경우 (code 없음/형식 오류 등)
             log.warn("[Google OAuth] 잘못된 요청: {}", e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            // 구글 응답 오류, 토큰 교환 실패 등 비즈니스 예외
+            log.warn("[Google OAuth] 토큰 교환/사용자 조회 실패: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
-            log.error("[Google OAuth] 소셜 로그인 처리 중 오류", e);
-            return ResponseEntity.status(500).body("Google 소셜 로그인 처리 중 오류가 발생했습니다.");
+            // 여기까지 오는 것은 예기치 못한 서버 내부 오류
+            log.error("[Google OAuth] 소셜 로그인 처리 중 예기치 못한 오류", e);
+            // 상태 코드를 400으로 내려서 항상 클라이언트가 상세 메시지를 볼 수 있게 함
+            return ResponseEntity.badRequest()
+                    .body("UNEXPECTED_SERVER_ERROR: " + e.getClass().getSimpleName() + " - " + e.getMessage());
         }
     }
 }

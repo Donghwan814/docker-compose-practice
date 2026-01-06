@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Date;
@@ -79,12 +80,13 @@ public class GoogleOAuthService {
         // 3. User 엔티티 조회/생성
         User user = getOrCreateUser(googleUser);
 
-        // 4. 우리 서버 JWT AT/RT 발급
+        // 4. 우리 서버 JWT AT/RT 발급 (프론트에서 사용할 자체 토큰)
         String accessToken = jwtService.createAccessToken(user.getEmail(), Provider.GOOGLE.name());
         String refreshToken = jwtService.createRefreshToken();
         jwtService.updateRefreshToken(user.getEmail(), Provider.GOOGLE, refreshToken);
 
-        log.info("[Google OAuth] 소셜 로그인 처리 완료: email={}, provider={}, AccessToken={}, RefreshToken={}", user.getEmail(), user.getProvider(), accessToken, refreshToken);
+        // 토큰 문자열은 로그에 남기지 않고, 어떤 사용자인지만 기록
+        log.info("[Google OAuth] 소셜 로그인 처리 완료: email={}, provider={}", user.getEmail(), user.getProvider());
 
         return new AuthTokensDTO(accessToken, refreshToken);
     }
@@ -115,11 +117,11 @@ public class GoogleOAuthService {
             }
 
             return response.getBody();
-        } catch (org.springframework.web.client.HttpClientErrorException e) {
-            // 구글이 invalid_request, redirect_uri_mismatch 등을 응답할 때 상세 로그 남김
-            log.error("[Google OAuth] 토큰 발급 HTTP 오류. status={}, body={}",
-                    e.getStatusCode(), e.getResponseBodyAsString());
-            throw new IllegalStateException("Google 토큰 발급 요청이 거절되었습니다: " + e.getStatusCode());
+        } catch (RestClientException e) {
+            // 구글이 invalid_request, redirect_uri_mismatch 등을 응답하거나
+            // 네트워크 오류가 발생했을 때 상세 로그 남김
+            log.error("[Google OAuth] 토큰 발급 HTTP 통신 오류: {}", e.getMessage(), e);
+            throw new IllegalStateException("Google 토큰 발급 중 통신 오류가 발생했습니다: " + e.getMessage(), e);
         }
     }
 
@@ -132,19 +134,24 @@ public class GoogleOAuthService {
 
         HttpEntity<Void> request = new HttpEntity<>(headers);
 
-        ResponseEntity<GoogleUserResponse> response = restTemplate.exchange(
-                GOOGLE_USERINFO_URL,
-                HttpMethod.GET,
-                request,
-                GoogleUserResponse.class
-        );
+        try {
+            ResponseEntity<GoogleUserResponse> response = restTemplate.exchange(
+                    GOOGLE_USERINFO_URL,
+                    HttpMethod.GET,
+                    request,
+                    GoogleUserResponse.class
+            );
 
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            log.warn("[Google OAuth] 사용자 정보 조회 실패. status={}", response.getStatusCode());
-            throw new IllegalStateException("Google 사용자 정보 조회에 실패했습니다.");
+            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+                log.warn("[Google OAuth] 사용자 정보 조회 실패. status={}", response.getStatusCode());
+                throw new IllegalStateException("Google 사용자 정보 조회에 실패했습니다.");
+            }
+
+            return response.getBody();
+        } catch (RestClientException e) {
+            log.error("[Google OAuth] 사용자 정보 조회 통신 오류: {}", e.getMessage(), e);
+            throw new IllegalStateException("Google 사용자 정보 조회 중 통신 오류가 발생했습니다: " + e.getMessage(), e);
         }
-
-        return response.getBody();
     }
 
     /**
