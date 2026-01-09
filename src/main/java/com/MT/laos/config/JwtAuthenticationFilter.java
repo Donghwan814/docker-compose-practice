@@ -93,8 +93,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         
         if (optionalUser.isEmpty()) {
             log.warn("[JWT Filter] DB에 일치하는 RefreshToken 이 없습니다. 로그아웃되었거나 탈퇴한 사용자일 수 있습니다.");
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType("application/json;charset=UTF-8");
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN); //HTTP상태코드 반환
+            response.setContentType("application/json;charset=UTF-8"); //보내는 데이터 타입
             response.getWriter().write("{\"error\":\"유효하지 않은 RefreshToken 입니다. 다시 로그인 해주세요.\"}");
             return;
         }
@@ -130,8 +130,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     public void checkAccessToken(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws IOException, ServletException {
-        String requestURI = request.getRequestURI();
-        String requestMethod = request.getMethod();
+        String requestURI = request.getRequestURI(); //요청 주소 /login ...
+        String requestMethod = request.getMethod(); //요청 응답 Post, Get ...
         log.info("[JWT Filter] AccessToken 검증 시작: {} {}", requestMethod, requestURI);
         
         Optional<String> accessTokenOptional = jwtService.extractAccessToken(request);
@@ -158,9 +158,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         
         log.info("[JWT Filter] 유효한 AT 감지, 사용자 인증 진행 중. {} {}", requestMethod, requestURI);
 
-        // 1) userNum 클레임 우선 시도 (로컬 로그인 토큰)
+        // 1) userNum 클레임 우선 시도 (로컬 로그인 토큰) at Payload에서 usernum을 추출함
         boolean authenticated = jwtService.extractUserNum(accessToken)
-                .flatMap(userRepository::findByUserNum)
+                .flatMap(userRepository::findByUserNum)//userNum으로 DB에 가서 실제 유저 조회 map을 못쓰는 이유 : map을 쓰면 Optional<Optional<User>>가 되버림
                 .map(user -> { 
                     log.info("[JWT Filter] userNum으로 사용자 인증 성공: {}", user.getUserNum());
                     saveAuthentication(user); 
@@ -170,10 +170,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // 2) email 클레임으로 시도 (소셜 로그인 토큰)
         if (!authenticated) {
-            authenticated = jwtService.extractEmail(accessToken)
-                    .flatMap(email -> jwtService.extractProvider(accessToken)
+            authenticated = jwtService.extractEmail(accessToken)//at에서 사용자 email추출
+                    .flatMap(email -> jwtService.extractProvider(accessToken)//at에서 provider추출 -> google
                             .map(Enum::name)
-                            .flatMap(provider -> userRepository.findByEmailAndProvider(email, provider)))
+                            .flatMap(provider -> userRepository.findByEmailAndProvider(email, provider)))//email, provider로 사용자 탐색
                     .map(user -> {
                         log.info("[JWT Filter] email + provider로 사용자 인증 성공: {}", user.getUserNum());
                         saveAuthentication(user);
@@ -182,7 +182,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .orElse(false);
         }
         
-        if (!authenticated && SecurityContextHolder.getContext().getAuthentication() == null) {
+        if (!authenticated && SecurityContextHolder.getContext().getAuthentication() == null) { //사용자를 찾을 수 없을때
             log.warn("[JWT Filter] 토큰은 유효하지만 사용자를 찾을 수 없습니다. {} {}", request.getMethod(), requestURI);
         }
 

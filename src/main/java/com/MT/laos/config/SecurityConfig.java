@@ -39,19 +39,19 @@ public class SecurityConfig {
 
         http
                 // CSRF 비활성화 (JWT + REST API)
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.disable()) //jwt를 헤더에 담아 보내기 때문에 쿠키 기반 공격인 csrf로 부터 안전함 그래서 disable
 
-                // CORS 설정 (아래 Bean 직접 사용)
+                // CORS 설정 (아래 Bean 직접 사용), 프론트가 백엔드로 요청하기 위해 필요함
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-                // 세션 사용 안 함 (JWT 기반)
+                // 세션인증 사용 안 함 (JWT 기반) 
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
                 // 요청별 권한 설정
                 .authorizeHttpRequests(auth -> auth
-                        // CORS preflight 허용
+                        // CORS preflight 허용, 브라우저가 예비요청을 보낼 때는 토큰을 넣어서 보내지 않기 때문에 예비요청에는 토큰이 안담겨있어도 다 이용할 수 있게 전체경로로 설정
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         // 인증 없이 접근 허용
@@ -97,7 +97,7 @@ public class SecurityConfig {
                 // OAuth2 소셜 로그인
                 .oauth2Login(oauth -> oauth
                         .redirectionEndpoint(redir ->
-                                redir.baseUri("/oauth/callback/*")
+                                redir.baseUri("/oauth/callback/*") // 기본 리다이렉트 상위 url
                         )
                         .userInfoEndpoint(userInfo ->
                                 userInfo.userService(customOAuth2UserService)
