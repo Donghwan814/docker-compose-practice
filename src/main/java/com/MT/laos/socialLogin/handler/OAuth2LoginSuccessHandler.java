@@ -16,12 +16,31 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
+/**
+ * ✅ Spring Security 의 "브라우저 리다이렉트 기반" OAuth2 로그인 성공 후
+ *    우리 서버의 JWT 를 발급해 주는 핸들러
+ *
+ * 동작 시점:
+ *  - 사용자가 브라우저에서 /oauth2/authorization/google 로 이동
+ *  - Google 로그인/동의 완료 → Spring Security 가 자동으로 사용자 정보를 가져옴
+ *  - OAuth2 인증이 성공하면, 이 핸들러의 onAuthenticationSuccess 메서드가 호출된다.
+ *
+ * 이 클래스의 역할:
+ *  1) Authentication 에 들어있는 CustomOAuth2User 를 꺼낸다.
+ *  2) 이메일 + provider 기준으로 우리 DB 에 사용자가 있는지 다시 확인한다.
+ *  3) 신규/기존 사용자 모두에게 JWT AccessToken / RefreshToken 을 발급하고,
+ *     RefreshToken 을 DB 에 저장한다.
+ *  4) 발급된 토큰은 HTTP 헤더(Authorization, Authorization-refresh)에 담아 프론트로 보낸다.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
+    // 소셜 로그인 사용자 정보를 저장/조회하기 위한 Repository
     private final UserRepository userRepository;
+
+    // JWT AccessToken / RefreshToken 생성 및 RT 저장을 담당하는 서비스
     private final JwtService jwtService;
 
     @Override
@@ -30,22 +49,23 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         log.info("[OAuth2] 브라우저 리다이렉트 기반 소셜 로그인 성공");
 
         try {
+            // 1. Security 컨텍스트에 저장된 인증 객체에서 우리 CustomOAuth2User 를 꺼낸다.
             CustomOAuth2User customOAuth2User = (CustomOAuth2User) authentication.getPrincipal();
 
-            // userRepository에서 사용자 이메일을 통해서 DB랑 일치하는지 찾아서 확인
+            // 2. userRepository 에서 이메일 + provider 기준으로 사용자 존재 여부 확인
             User findUser = userRepository
                     .findByEmailAndProvider(customOAuth2User.getEmail(), customOAuth2User.getProvider())
                     .orElse(null);
 
-            // DB에서 조회해서 사용자 정보가 없을 경우 (처음 로그인한 사용자)
+            // 3. DB 에 사용자 정보가 없으면(최초 소셜 로그인)도, 일단 동일하게 JWT 를 발급한다.
+            //    (추가 정보 입력/프로필 설정은 이후 별도 화면에서 처리할 수 있다.)
             if (findUser == null) {
-                // 최초 로그인 사용자도 토큰 생성/저장을 동일하게 수행
                 loginSuccess(response, customOAuth2User);
                 response.sendRedirect("/");
-                return; // 정보 입력받고 저장하는 로직은 별도의 컨트롤러, 서비스에서 작업
+                return;
             }
 
-            // 기존 사용자도 로그인 성공 처리
+            // 4. 기존 사용자도 동일하게 JWT 를 재발급해 준다.
             loginSuccess(response, customOAuth2User);
             response.sendRedirect("/");
 
@@ -55,7 +75,11 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
         }
     }
 
-    // 로그인 성공시 jwt 토큰 생성하고 응답에 추가하는 메서드
+    /**
+     * 실제 JWT AccessToken / RefreshToken 을 생성하고
+     *  - 응답 헤더에 추가하고
+     *  - DB 에 RefreshToken 을 저장하는 공통 메서드
+     */
     private void loginSuccess(HttpServletResponse response, CustomOAuth2User customOAuth2User) throws IOException {
         // 토큰 생성 로직
         String accessToken = jwtService.createAccessToken(customOAuth2User.getEmail(), customOAuth2User.getProvider());

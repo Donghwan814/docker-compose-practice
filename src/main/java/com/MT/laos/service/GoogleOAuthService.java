@@ -23,14 +23,21 @@ import org.springframework.web.client.RestTemplate;
 import java.util.Date;
 
 /**
- * Google OAuth2 인가 코드로부터
- *  - Google access_token / userinfo 조회
- *  - 우리 서비스 User 생성/조회
- *  - 우리 서비스 JWT(AT/RT) 발급
- * 까지를 한 번에 처리하는 서비스.
+ * ✅ Google OAuth2 "인가 코드(authorization_code)" 기반 로그인 전체 플로우를 담당하는 서비스
  *
- * 프론트엔드에서는 인가 코드만 전달하면 되고,
- * 이 서비스에서 나머지 로직을 모두 담당한다.
+ * 이 서비스는 한 번의 메서드 호출(loginWithCode)로 다음 일을 모두 처리한다.
+ *
+ *  1) 프론트에서 받은 인가코드(code)를 이용해 Google 토큰 엔드포인트에 access_token 을 요청한다.
+ *  2) 받은 access_token 으로 Google UserInfo API 를 호출하여 사용자 정보를 가져온다.
+ *  3) 이메일 + provider(GOOGLE) 기준으로 우리 DB 에 사용자가 존재하는지 조회하고,
+ *     - 없으면 신규 User 엔티티를 생성/저장한다.
+ *  4) 최종적으로 우리 서버 전용 JWT AccessToken / RefreshToken 을 생성한다.
+ *  5) RefreshToken 은 User 엔티티에 저장하여 DB 에 반영하고,
+ *     두 토큰을 AuthTokensDTO 에 담아서 컨트롤러에 반환한다.
+ *
+ * 즉,
+ *  - "Google 이 발급한 access_token" 을
+ *  - "우리 서버 전용 JWT AT/RT" 로 변환해 주는 핵심 비즈니스 로직이다.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,7 +63,7 @@ public class GoogleOAuthService {
     private static final String GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo";
 
     /**
-     * 인가 코드 기반 Google 로그인 전체 플로우
+     * 인가 코드 기반 Google 로그인 전체 플로우 (외부에서는 이 메서드만 호출하면 된다)
      */
     public AuthTokensDTO loginWithCode(String code) {
         if (code == null || code.isBlank()) {

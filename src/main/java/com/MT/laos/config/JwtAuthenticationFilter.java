@@ -45,36 +45,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String requestMethod = request.getMethod();
         log.debug("[JWT] 진입 - {} {} (remote={})", requestMethod, requestURI, request.getRemoteAddr());
 
-        // 로그인/회원가입/소셜 인증 관련 요청은 JWT 검사 없이 통과
+        // 로그인/회원가입/소셜 인증/토큰 재발급 관련 요청은 JWT 검사 없이 통과
         if (requestURI.startsWith("/login")
                 || requestURI.startsWith("/register")
                 || requestURI.startsWith("/oauth2")
                 || requestURI.startsWith("/login/oauth2")
-                || requestURI.startsWith("/oauth/callback")) { // 소셜 코드 교환 엔드포인트도 JWT 검사 생략
+                || requestURI.startsWith("/oauth/callback")
+                || requestURI.equals("/refreshtoken")) { // /refreshtoken 은 컨트롤러에서 별도 처리
             log.debug("[JWT] 인증 불필요 경로, 필터 통과: {}", requestURI);
             chain.doFilter(request, response); // 요청 응답을 chain.doFilter() 통해서 넘겨야 다음 작업이 진행됨 / 호출하지 않으면 다음 필터로 이동 x
             return; // 리턴 통해 다음 코드를 실행시키지 않고 종료
         }
 
-        // 사용자 요청 헤더에 AccessToken만 담아서 요청 만료시에는 RefreshToken도 같이 요청함
-        // 따라서 그 외 RefreshToken이 요청되는 경우는 null 반환
-        String refreshToken = jwtService.extractRefreshToken(request) // RefreshToken은 JwtService 클래스 파일에서 extractRefreshToken 메서드 참조
-                .filter(jwtService::isTokenValid) // 필터를 걸쳐서 jwtService 인스턴스가 isTokenVaild() 메서드를 참조해서 필터 걸치고 다음 필터 넘김
-                .orElse(null); // 일치하지 않으면 null 값으로 반환
-
-        // 요청 헤더에 RefreshToken이 null이 아니라는 의미는 즉 요청 헤더에 리프레시 토큰이 들어왔고 액세스 토큰이 만료된 상태이며,
-        // 요청 온 리프레시 토큰과 DB에 리프레시 토큰을 비교해서 일치하면 액세스 토큰을 다시 재발급 해주는 로직
-        // 리프레시 토큰이 요청 헤더에 들어오면 액세스 토큰을 다시 발급 해주므로 중복 인증 방지 위해 다음 필터로 넘어가는 것을 막기 위해 return을 붙임
-        if (refreshToken != null) {
-            checkRefreshToken(response, refreshToken);
-            return;
-        }
-
-        // 요청 헤더에 RefreshToken이 null 값이 들어온 경우는 AccessToken이 만료되지 않은 경우에는 다음 필터 걸쳐서 인증 성공 그 외는 에러 처리
-        // 액세스 토큰을 비교해서 일치하면 인증성공하고 일치하지 않거나 없을 경우 에러 반환이므로 자연스럽게 다음 필터로 이동할 수 있게 return 생략
-        if (refreshToken == null) {
-            checkAccessToken(request, response, chain);
-        }
+        // 이제 RefreshToken 기반 재발급은 /refreshtoken 엔드포인트에서만 처리하고,
+        // 이 필터에서는 AccessToken 검증과 인증 객체 저장만 담당한다.
+        checkAccessToken(request, response, chain);
     }
 
     /**

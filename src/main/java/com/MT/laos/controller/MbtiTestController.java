@@ -90,7 +90,7 @@ public class MbtiTestController {
             log.warn("[MBTI] 토큰 유효성 검사 실패");
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
-                    .body("유효하지 않은 AccessToken 입니다.");
+                    .body("AccessToken이 만료되었거나 유효하지 않습니다.");
         }
 
         // 4. AccessToken에서 사용자 찾기 (로컬 → 소셜 순서로 시도)

@@ -107,44 +107,94 @@ public class JwtService { // JWT 생성 (AT, RT) , 정보 조회 판단 로직
         log.info("Header에 AccessToken과 RefreshToken 보낼 준비가 완료됐습니다.");
     }
 
-    // 헤더에서 AT 추출 (Request)
-    // Optional 사용하는 이유 : 토큰 요청이 헤더에 없거나, 형식이 올바르지 않을 경우 예외가 발생하게됨 NPE 방지 위해 안전하게 Optional 사용
+    /**
+     * ✅ HTTP 요청 헤더에서 AccessToken 추출하는 메서드
+     *
+     * 이 메서드는 "Authorization" 헤더(또는 yml 에서 정의한 accessHeader)에 들어있는 값을
+     * 안전하게 파싱해서 **순수 JWT 문자열만** 꺼내주는 역할을 한다.
+     *
+     * 예상되는 헤더 형식:
+     *   Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.aaa.bbb
+     *
+     * 왜 Optional 을 쓰는가?
+     *   - 헤더가 아예 없거나(null) 비어 있을 수 있기 때문
+     *   - 형식이 잘못된 경우에도 NPE 를 던지는 대신 "토큰 없음" 으로 처리하기 위함
+     */
     public Optional<String> extractAccessToken(HttpServletRequest request) {
+        // 1) accessHeader 이름(기본: Authorization)으로 헤더 값을 읽어온다.
         String headerValue = request.getHeader(accessHeader);
         if (headerValue == null || headerValue.isEmpty()) {
+            // 헤더 자체가 없으면 "토큰 없음" 으로 간주
             return Optional.empty();
         }
         
-        // Bearer 접두사 제거 및 정리
+        // 2) 앞뒤 공백 제거 후, "Bearer " 접두사를 제거한다.
         String token = headerValue.trim();
         if (token.startsWith(BEARER)) {
+            // "Bearer " 로 정확히 시작하는 정상적인 경우
             token = token.substring(BEARER.length()).trim();
         } else if (token.toLowerCase().startsWith("bearer ")) {
-            // 대소문자 구분 없이 처리
+            // 혹시 "bearer " 처럼 소문자로 들어오는 경우도 방어적으로 처리
             token = token.substring(7).trim();
         }
         
-        // 콤마가 있으면 첫 번째 토큰만 사용 (AccessToken과 RefreshToken이 함께 있는 경우 대비)
-        // 예: "token1, refreshToken = token2" -> "token1"
+        // 3) 콤마가 있으면 첫 번째 토큰만 사용
+        //    - 일부 환경에서 "token1, refreshToken = token2" 처럼 이상한 값이 들어올 수 있어
+        //      이런 경우 AccessToken(첫 번째 값)만 안전하게 사용하기 위한 방어 로직
         if (token.contains(",")) {
             token = token.split(",")[0].trim();
         }
         
-        // JWT 토큰은 정확히 3개의 부분(점으로 구분)으로 구성되어야 함
+        // 4) JWT 토큰 형식 검사: 반드시 header.payload.signature 의 3부분으로 구성되어야 함
         String[] parts = token.split("\\.");
         if (parts.length != 3) {
             log.warn("잘못된 JWT 토큰 형식: {}개의 부분으로 구성됨 (예상: 3개), 토큰: {}", parts.length, token.length() > 50 ? token.substring(0, 50) + "..." : token);
+            // 구조가 이상하면 더 이상 진행하지 않고 "토큰 없음" 으로 처리
             return Optional.empty();
         }
         
+        // 5) 여기까지 통과했다면, 형식적으로는 정상적인 JWT 이므로 그대로 반환
         return Optional.of(token);
     }
 
-    // 헤더에서 RT 추출 (Request)
+    /**
+     * ✅ HTTP 요청 헤더에서 RefreshToken 추출하는 메서드
+     *
+     * 기본 규칙:
+     *  - 클라이언트는 **Authorization 헤더에 "Bearer <RefreshToken>" 형식으로** RT 를 담아서 보낸다.
+     *  - 예) Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+     *
+     * 호환성:
+     *  - 과거에 사용하던 "Authorization-refresh" 헤더도 함께 지원한다.
+     *    (둘 중 하나만 있어도 OK, 우선순위는 refreshHeader → accessHeader)
+     */
     public Optional<String> extractRefreshToken(HttpServletRequest request) {
-        return Optional.ofNullable(request.getHeader(refreshHeader))
-                .filter(header -> header.startsWith(BEARER))
-                .map(header -> header.substring(BEARER.length()).trim());
+        // 1) 우선 yml 에 설정된 refreshHeader (기본: "Authorization-refresh") 를 시도
+        String headerValue = request.getHeader(refreshHeader);
+
+        // 2) 만약 위 헤더가 없다면, "Authorization" 헤더에서도 한 번 더 시도
+        if (headerValue == null || headerValue.isEmpty()) {
+            headerValue = request.getHeader(accessHeader);
+        }
+
+        // 3) 둘 다 없다면 RefreshToken 이 없는 것으로 판단
+        if (headerValue == null || headerValue.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // 4) "Bearer " 접두사로 시작하는지 확인하고, 접두사를 제거한 실제 토큰만 추출
+        String token = headerValue.trim();
+        if (token.startsWith(BEARER)) {
+            token = token.substring(BEARER.length()).trim();
+        } else if (token.toLowerCase().startsWith("bearer ")) {
+            token = token.substring(7).trim();
+        } else {
+            // 전혀 다른 형식이면 RefreshToken 으로 인정하지 않음
+            log.warn("잘못된 RefreshToken 헤더 형식입니다: {}", token.length() > 50 ? token.substring(0, 50) + "..." : token);
+            return Optional.empty();
+        }
+
+        return Optional.of(token);
     }
 
     // 액세스 토큰에서 claim으로 정의해둔 이메일 추출

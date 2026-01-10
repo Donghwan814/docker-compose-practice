@@ -75,7 +75,7 @@ public class OpenAiController {
             log.warn("[OpenAI] 토큰 유효성 검사 실패");
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
-                    .body("유효하지 않은 AccessToken 입니다.");
+                    .body("AccessToken이 만료되었거나 유효하지 않습니다.");
         }
         log.info("[OpenAI] 토큰 유효성 검사 통과");
         
