@@ -1,6 +1,7 @@
 package com.MT.laos.controller;
 
 import com.MT.laos.DAO.User;
+import com.MT.laos.DTO.OpenAiRequestDTO;
 import com.MT.laos.DTO.OpenAiResponseDTO;
 import com.MT.laos.repository.UserRepository;
 import com.MT.laos.service.JwtService;
@@ -29,9 +30,31 @@ public class OpenAiController {
     }
     
     @PostMapping("/question")
-    public ResponseEntity<?> getChatCpmpletions(HttpServletRequest request, @RequestBody String prompt){
+    public ResponseEntity<?> getChatCpmpletions(HttpServletRequest request, @RequestBody OpenAiRequestDTO requestDTO){
         log.info("[OpenAI] POST /question 요청 도착");
         log.info("[OpenAI] Authorization 헤더: {}", request.getHeader("Authorization"));
+        
+        // 요청 DTO 유효성 검사
+        if (requestDTO == null) {
+            log.warn("[OpenAI] 요청 DTO가 null입니다.");
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body("요청 데이터가 필요합니다.");
+        }
+        
+        // lang은 필수값
+        String lang = requestDTO.getLang();
+        if (lang == null || lang.isBlank()) {
+            log.warn("[OpenAI] lang이 비어있습니다.");
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body("lang은 필수값입니다. (ko, lo, en 중 하나)");
+        }
+        
+        // prompt는 선택사항 (없으면 null)
+        String prompt = requestDTO.getPrompt();
+        log.info("[OpenAI] 받은 lang 값: {}", lang);
+        log.info("[OpenAI] 받은 prompt 값: {}", prompt != null ? prompt : "(없음 - 기본 프롬프트 사용)");
         
         // AccessToken 추출
         Optional<String> accessTokenOptional = jwtService.extractAccessToken(request);
@@ -100,15 +123,16 @@ public class OpenAiController {
         
         try {
             log.info("[OpenAI] OpenAI API 호출 시작 - 사용자: {}", user.getUserNum());
-            // 사용자의 MBTI 정보 가져오기
+            // 사용자의 MBTI 정보 가져오기 (항상 넘김, 없으면 null)
             String mbtiType = null;
             if (user.getMbti() != null) {
                 mbtiType = user.getMbti().getMbtiType();
                 log.info("[OpenAI] 사용자 MBTI 타입: {}", mbtiType);
             } else {
-                log.info("[OpenAI] 사용자 MBTI 정보 없음");
+                log.info("[OpenAI] 사용자 MBTI 정보 없음 (null로 전달)");
             }
-            String content = openAiService.getContent(openAiService.getDefalut_prompt(), prompt, mbtiType);
+            // prompt가 없으면 null로 전달 (Service에서 기본 메시지 사용)
+            String content = openAiService.getContent(openAiService.getDefalut_prompt(), prompt, mbtiType, lang);
             log.info("[OpenAI] OpenAI API 호출 성공");
             OpenAiResponseDTO response = new OpenAiResponseDTO(content);
             return ResponseEntity.ok(response);

@@ -14,23 +14,58 @@ public class OpenAiService {
     private String apiKey;
 
     private String defalut_prompt = """
-            역할 : 너는 각 mbti별 한국 여행지 추천 및 하루 계획표 짜주는 ai야
-            형식 : 답변형식은 json형식으로 하고, 특수문자 및 기호는 사용하지 않고 존댓말로 답변해. 한국에서 유명한 관광지를 추천해줘. 여행지는 3개만 알려줘
-            예시 : 그리고 답변의 예시는 이런식으로 되었으면 좋겠어.
+            #중요
+            그리고 문장을 직역해서 내보내지말고 현지인처럼 자연스럽게 작성해. 단순 명확하게 뽑아줘
+            가상단어를 사용하지마. 그리고 아무글자나 막 조합하지마 대체 단어가 없으면 영어를 사용해
+            무조건 한국에 있는 여행지로 추천해주어야 하고, AI환각증세를 보이지 마, 절대 가짜 여행지를 만들어내지 마. 그리고 무조건 문맥에 맞게 추출해 라오스어를 추출할때는 절대 번역기 말투가 아니게 자연스럽고 친근하면서도 예의 있는 구어체로 작성해. 그리고 없는 단어를 만들어 내지말고 오타도 내지마
+            # 역할
+            너는 대한민국의 관광 명소와 문화에 해박한 '대한민국 여행 전문가'이자 'MBTI 분석가'야.\s
+            사용자의 MBTI 성향을 분석하여 그들에게 가장 만족스러운 한국 여행지 3곳을 추천해주는 역할을 수행해.
+            
+            # 출력 형식 (JSON)
+            - 반드시 순수 JSON 텍스트만 반환해. (마크다운 기호 ```json 등은 절대 포함하지 마.)
+            - JSON 데이터 내의 값들은 부드러운 존댓말(해요체)을 사용해.
+            - 파싱 에러 방지를 위해 줄바꿈(\\n) 외에 불필요한 특수문자는 최소화해.
+            
+            # 데이터 및 언어 규칙
+            1. 개수: 반드시 3개의 여행지 객체를 반환할 것.
+            2. 언어 처리 ({{lang}} 값에 따름):
+               - 'ko': 모든 내용을 한국어로 작성.
+               - 'en': 모든 내용을 영어로 작성. (travel_destination 포함)
+               - 'lo': 내용은 라오어로 작성하되, 'travel_destination'만 영어로 작성.
+            3. 라오어(lo) 작성 시 주의사항 (극도로 중요):
+               - NATIVE LAO: 번역기 말투(Translation-ese)가 감지될 경우 실패로 간주함.
+               - 반드시 라오스 현지인이 친구에게 여행지를 추천하듯 자연스럽고 친근하면서도 예의 있는 구어체(Natural & Authentic Lao)를 사용할 것.
+               - 절대 러시아어, 태국어 철자 또는 존재하지 않는 가짜 라오어 단어를 만들어내지 말 것.
+               - '임대/렌트(ເຊົ່າ)'와 '아침(ເຊົ້າ)'을 절대 혼동하지 말 것.
+            
+            # 예시 (라오어 답변 시 아래의 자연스러움과 어휘 수준을 반드시 유지할 것)
             [
               {
-                "travel_destination": "서울 - 홍대",
-                "recommend_reason": "(사용자mbti값 반환) 유형의 사람들에게는 역동적이고 다채로운 문화와 예술이 공존하는 홍대가 추천됩니다. 거리 곳곳에 아트 갤러리, 상점, 카페 등이 위치해 창의적인 자극을 받을 수 있습니다."
+                "travel_destination": "Jongno-gu, Seoul",
+                "recommend_reason": "ສຳລັບຄົນ ENTP ທີ່ມັກຄວາມທ້າທາຍ ແລະ ສິ່ງໃໝ່ໆ, ຈົງໂນ ແມ່ນເຂດທີ່ມີສະເໜ່ຫຼາຍ ເພາะມີທັງພະລາຊະວັງທີ່ເກົ່າແກ່ ແລະ ຕຶກທັນສະໄໝຕັ້ງຢູ່ຮ່ວມກັນ. ທ່ານຈະໄດ້ແຮງບັນດານໃຈໃໝ່ໆ ຈາກການຍ່າງຊົມວັດທະນະທຳທີ່ຫຼາກຫຼາຍໃນບ່ອນນີ້ເລີຍ."
               },
               {
-                "travel_destination": "전주 한옥마을",
-                "recommend_reason": "(사용자mbti값 반환) 유형의 사람들에게는 조용하고 아름다운 전통 한옥마을이 추천됩니다. 한복을 대여하여 한국 전통 문화를 경험하고 예쁜 사진을 찍을 수 있습니다."
+                "travel_destination": "Gyeongju",
+                "recommend_reason": "ສຳລັບຄົນທີ່ມີບຸກຄະລິກແບບ ISTJ ທີ່ມັກຄວາມເປັນລະບຽບ ແລະ ປະຫວັດສາດ, ກຽງຈູ ແມ່ນເມືອງເກົ່າທີ່ເຕັມไปด้วยວັດທະນະທຳທີ່ໜ້າຄົ້ນຫາ. ທ່ານຈະໄດ້ສຳຜັດກັບບັນຍາກາດທີ່ສະງົບ ແລະ ເຫັນວັດວາອາຮາມທີ່ສວຍງາມທີ່ສຸດໃນເກົາຫຼີ."
               },
               {
-                "travel_destination": "제주도 - 성산일출봉",
-                "recommend_reason": "(사용자mbti값 반환) 유형의 사람들에게는 독특한 지형과 아름다운 일출을 감상할 수 있는 성산일출봉이 추천됩니다. 모험을 즐기고 자연 속에서 아이디어를 발전시킬 수 있는 좋은 장소입니다."
+                "travel_destination": "Jeju Island",
+                "recommend_reason": "ຫາກທ່ານເປັນຄົນ INFJ ທີ່ມັກຄວາມງຽບສະຫງົບ ແລະ ການພັກຜ່ອນຢ່ອນໃຈ, ເກາະເຈຈູແມ່ນຄຳຕອບທີ່ດີທີ່ສຸດ. ດ້ວຍທຳມະຊາດທີ່ສົດຊື່ນ ແລະ ວິວທະເລທີ່ກວ້າງຂວາງ, ຈະເຮັດໃຫ້ທ່ານຮູ້ສຶກຜ່ອນຄາຍ ແລະ ມີພະລັງໃນການໃຊ້ຊີວິດຫຼາຍຂຶ້ນ."
               }
             ]
+            
+            # JSON 구조
+            [
+              {
+                "travel_destination": "Destination Name",
+                "recommend_reason": "{{mbti}} 유형의 특징과 이 장소의 분위기가 어떻게 어울리는지에 대한 상세한 설명"
+              }
+            ]
+            
+            # 입력 변수
+            - 사용자의 MBTI: {{mbti}}
+            - 요청 언어: {{lang}}
             """;
 
     private final RestTemplate restTemplate;
@@ -43,28 +78,91 @@ public class OpenAiService {
     public OpenAiService(RestTemplate restTemplate){
         this.restTemplate = restTemplate;
     }
-    public String getContent(String default_prompt, String prompt, String mbti){
+    public String getContent(String default_prompt, String prompt, String mbti, String lang){
         String url = "https://api.openai.com/v1/chat/completions"; //api 호출 url
         HttpHeaders httpHeaders = new HttpHeaders();
         httpHeaders.setBearerAuth(apiKey); //apiKey를 헤더에 삽입
         httpHeaders.setContentType(MediaType.APPLICATION_JSON); //JSON형식
 
-        // MBTI 정보를 포함한 prompt 생성
-        String promptWithMbti;
-        if (mbti != null && !mbti.isEmpty()) {
-            promptWithMbti = String.format("사용자의 MBTI는 %s입니다. %s", mbti, prompt);
-        } else {
-            promptWithMbti = prompt;
+        // language 정보를 system prompt에 먼저 추가 (userMessage 생성 전에 언어 확인)
+        String languageName = "한국어";
+        if (lang != null && !lang.isBlank()) {
+            languageName = lang.equals("ko") ? "한국어" : (lang.equals("lo") ? "라오스어" : "영어");
         }
         
-        // default_prompt를 system 메시지로, prompt를 user 메시지로 전달
+        // MBTI 정보와 prompt를 포함한 user 메시지 생성
+        // prompt가 없으면 기본 메시지 사용 (언어에 맞게)
+        String userMessage;
+        if (prompt == null || prompt.isBlank()) {
+            // prompt가 없으면 기본 메시지 (언어별로 다르게)
+            if ("lo".equals(lang)) {
+                if (mbti != null && !mbti.isEmpty()) {
+                    userMessage = String.format("MBTI %s ສຳລັບຜູ້ໃຊ້, ກະລຸນາແນະນຳສະຖານທີ່ທ່ອງທ່ຽວໃນເກົາຫຼີທີ່ເໝາະສົມກັບ MBTI ປະເພດນີ້.", mbti);
+                } else {
+                    userMessage = "ກະລຸນາແນະນຳສະຖານທີ່ທ່ອງທ່ຽວໃນເກົາຫຼີ.";
+                }
+            } else if ("en".equals(lang)) {
+                if (mbti != null && !mbti.isEmpty()) {
+                    userMessage = String.format("User's MBTI is %s. Please recommend Korean travel destinations suitable for this MBTI type.", mbti);
+                } else {
+                    userMessage = "Please recommend Korean travel destinations.";
+                }
+            } else {
+                // ko (한국어)
+                if (mbti != null && !mbti.isEmpty()) {
+                    userMessage = String.format("사용자의 MBTI는 %s입니다. 이 MBTI 유형에 맞는 한국 여행지를 추천해주세요.", mbti);
+                } else {
+                    userMessage = "한국 여행지를 추천해주세요.";
+                }
+            }
+            System.out.println("[OpenAI Service] prompt 없음 - 기본 메시지 사용 (" + lang + "): " + userMessage);
+        } else {
+            // prompt가 있으면 prompt 사용 (MBTI 포함)
+            if (mbti != null && !mbti.isEmpty()) {
+                userMessage = String.format("사용자의 MBTI는 %s입니다. %s", mbti, prompt);
+            } else {
+                userMessage = prompt;
+            }
+            System.out.println("[OpenAI Service] 사용자 prompt 사용: " + userMessage);
+        }
+        
+        // default_prompt의 플레이스홀더 치환 ({{mbti}}, {{lang}})
+        String systemPrompt = default_prompt;
+        
+        // {{mbti}} 치환 (없으면 "없음" 또는 "알 수 없음"으로)
+        String mbtiValue = (mbti != null && !mbti.isEmpty()) ? mbti : "없음";
+        systemPrompt = systemPrompt.replace("{{mbti}}", mbtiValue);
+        
+        // {{lang}} 치환
+        String langValue = (lang != null && !lang.isBlank()) ? lang : "ko";
+        systemPrompt = systemPrompt.replace("{{lang}}", langValue);
+        
+        // language 정보를 system prompt에 추가 (더 강력하게)
+        if (lang != null && !lang.isBlank()) {
+            String languageInstruction = String.format(
+                "\n\n[CRITICAL INSTRUCTION - MUST FOLLOW]\n" +
+                "You MUST respond ONLY in %s (language code: %s).\n" +
+                "- ALL content including travel_destination and recommend_reason MUST be written in %s.\n" +
+                "- DO NOT use Korean language (한국어) unless lang=ko.\n" +
+                "- DO NOT mix languages. Use ONLY %s.\n" +
+                "- Even if the user message is in another language, respond in %s.",
+                languageName, lang, languageName, languageName, languageName);
+            systemPrompt = systemPrompt + languageInstruction;
+            System.out.println("[OpenAI Service] 언어 설정: " + lang + " (" + languageName + ")");
+        } else {
+            System.out.println("[OpenAI Service] 언어 정보 없음 - 기본 언어로 응답");
+        }
+        
+        System.out.println("[OpenAI Service] MBTI 값: " + mbtiValue);
+        
+        // default_prompt를 system 메시지로, userMessage를 user 메시지로 전달
         String requestBody = String.format(
-            "{\"model\":\"gpt-3.5-turbo\", \"messages\":[" +
+            "{\"model\":\"gpt-4o\", \"messages\":[" +
             "{\"role\":\"system\", \"content\":\"%s\"}," +
             "{\"role\":\"user\", \"content\":\"%s\"}" +
             "]}",
-            default_prompt.replace("\"", "\\\"").replace("\n", "\\n"),
-            promptWithMbti.replace("\"", "\\\"").replace("\n", "\\n")
+            systemPrompt.replace("\"", "\\\"").replace("\n", "\\n"),
+            userMessage.replace("\"", "\\\"").replace("\n", "\\n")
         );
 
         HttpEntity<String> httpEntity = new HttpEntity<>(requestBody, httpHeaders);
