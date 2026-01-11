@@ -10,9 +10,10 @@ import org.springframework.web.client.RestTemplate;
 @Service
 public class OpenAiService {
 
+    //gemini api key
     @Value("${ai.gemini.api-key}")
     private String apiKey;
-
+    //default prompt
     private String defalut_prompt = """
             #중요
             그리고 문장을 직역해서 내보내지말고 현지인처럼 자연스럽게 작성해. 단순 명확하게 뽑아줘
@@ -68,9 +69,11 @@ public class OpenAiService {
             - 요청 언어: {{lang}}
             """;
 
+    //DI
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    //default prompt getter
     public String getDefalut_prompt(){
         return defalut_prompt;
     }
@@ -83,8 +86,10 @@ public class OpenAiService {
         System.out.println("[Gemini Service] API 키 확인 (앞 10자): " + (apiKey != null && apiKey.length() > 10 ? apiKey.substring(0, 10) + "..." : "null"));
         
         // Gemini API - gemini-2.5-flash 사용
-        String model = "gemini-2.5-flash"; 
+        String model = "gemini-2.5-flash";
+        // 요청 URL
         String url = String.format("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey);
+        // HTTP 헤더 설정
         HttpHeaders httpHeaders = new HttpHeaders();
         httpHeaders.setContentType(MediaType.APPLICATION_JSON); //JSON형식
         
@@ -92,7 +97,7 @@ public class OpenAiService {
 
         // language 정보를 system prompt에 먼저 추가 (userMessage 생성 전에 언어 확인)
         String languageName = "한국어";
-        if (lang != null && !lang.isBlank()) {
+        if (lang != null && !lang.isBlank()) { //lang이 null 또는 빈 문자열이 아닌 경우
             languageName = lang.equals("ko") ? "한국어" : (lang.equals("lo") ? "라오스어" : "영어");
         }
         
@@ -101,13 +106,13 @@ public class OpenAiService {
         String userMessage;
         if (prompt == null || prompt.isBlank()) {
             // prompt가 없으면 기본 메시지 (언어별로 다르게)
-            if ("lo".equals(lang)) {
+            if ("lo".equals(lang)) { // 라오어
                 if (mbti != null && !mbti.isEmpty()) {
                     userMessage = String.format("MBTI %s ສຳລັບຜູ້ໃຊ້, ກະລຸນາແນະນຳສະຖານທີ່ທ່ອງທ່ຽວໃນເກົາຫຼີທີ່ເໝາະສົມກັບ MBTI ປະເພດນີ້.", mbti);
                 } else {
                     userMessage = "ກະລຸນາແນະນຳສະຖານທີ່ທ່ອງທ່ຽວໃນເກົາຫຼີ.";
                 }
-            } else if ("en".equals(lang)) {
+            } else if ("en".equals(lang)) { // 영어
                 if (mbti != null && !mbti.isEmpty()) {
                     userMessage = String.format("User's MBTI is %s. Please recommend Korean travel destinations suitable for this MBTI type.", mbti);
                 } else {
@@ -133,7 +138,7 @@ public class OpenAiService {
         }
         
         // default_prompt의 플레이스홀더 치환 ({{mbti}}, {{lang}})
-        String systemPrompt = default_prompt;
+        String systemPrompt = default_prompt; //default_prompt를 systemPrompt로 복사 -> promp에 mbti와 lang, 사용자 prompt 값을 넣어야하기 때문에
         
         // {{mbti}} 치환 (없으면 "없음" 또는 "알 수 없음"으로)
         String mbtiValue = (mbti != null && !mbti.isEmpty()) ? mbti : "없음";
@@ -168,10 +173,13 @@ public class OpenAiService {
             userMessage.replace("\"", "\\\"").replace("\n", "\\n")
         );
 
-        HttpEntity<String> httpEntity = new HttpEntity<>(requestBody, httpHeaders);
+        HttpEntity<String> httpEntity = new HttpEntity<>(requestBody, httpHeaders); //http요청의 body와 header를 한 객체에 넣음
+        //RestTemplate이 외부 api에 요청을 보낼때 body와 header를 묶어서 전달하는 역할을 함
+
+        //gemini api에 요청하고 돌아오는 결과 객체
         ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, httpEntity, String.class);
         String body = response.getBody();
-        if (body == null) {
+        if (body == null) { //응답값이 없으면
             throw new RuntimeException("Gemini API 응답이 null입니다.");
         }
         

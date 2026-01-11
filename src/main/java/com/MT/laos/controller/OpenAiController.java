@@ -43,8 +43,8 @@ public class OpenAiController {
         }
         
         // lang은 필수값
-        String lang = requestDTO.getLang();
-        if (lang == null || lang.isBlank()) {
+        String lang = requestDTO.getLang(); // ko, lo, en 중 하나를 가져옴
+        if (lang == null || lang.isBlank()) { // lang이 비어있으면 오류
             log.warn("[OpenAI] lang이 비어있습니다.");
             return ResponseEntity
                     .status(HttpStatus.BAD_REQUEST)
@@ -52,13 +52,13 @@ public class OpenAiController {
         }
         
         // prompt는 선택사항 (없으면 null)
-        String prompt = requestDTO.getPrompt();
+        String prompt = requestDTO.getPrompt(); // 사용자가 입력한 추가 프롬프트를 가져옴
         log.info("[OpenAI] 받은 lang 값: {}", lang);
         log.info("[OpenAI] 받은 prompt 값: {}", prompt != null ? prompt : "(없음 - 기본 프롬프트 사용)");
         
         // AccessToken 추출
         Optional<String> accessTokenOptional = jwtService.extractAccessToken(request);
-        if (accessTokenOptional.isEmpty()) {
+        if (accessTokenOptional.isEmpty()) { // 토큰이 없으면 오류
             log.warn("[OpenAI] AccessToken 없음 - 헤더 이름: {}", jwtService.getAccessHeader());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
@@ -83,8 +83,8 @@ public class OpenAiController {
         User user = null;
         
         // 로컬 로그인: userNum으로 찾기
-        Optional<Integer> userNumClaim = jwtService.extractUserNum(accessToken);
-        if (userNumClaim.isPresent()) {
+        Optional<Integer> userNumClaim = jwtService.extractUserNum(accessToken); //토큰에서 userNum 추출
+        if (userNumClaim.isPresent()) { //userNum이 있으면
             Integer userNum = userNumClaim.get();
             log.info("[OpenAI] userNum으로 사용자 조회 시도: {}", userNum);
             user = userRepository.findByUserNum(userNum).orElse(null);
@@ -97,13 +97,13 @@ public class OpenAiController {
         
         // 소셜 로그인: email + provider로 찾기
         if (user == null) {
-            Optional<String> emailClaim = jwtService.extractEmail(accessToken);
-            Optional<com.MT.laos.DAO.Provider> providerClaim = jwtService.extractProvider(accessToken);
+            Optional<String> emailClaim = jwtService.extractEmail(accessToken); //토큰에서 email 추출
+            Optional<com.MT.laos.DAO.Provider> providerClaim = jwtService.extractProvider(accessToken); //토큰에서 provider 추출
             log.info("[OpenAI] email 클레임: {}, provider 클레임: {}", 
                     emailClaim.isPresent() ? emailClaim.get() : "없음",
                     providerClaim.isPresent() ? providerClaim.get() : "없음");
             
-            if (emailClaim.isPresent() && providerClaim.isPresent()) {
+            if (emailClaim.isPresent() && providerClaim.isPresent()) { //email과 provider가 있으면
                 String email = emailClaim.get();
                 String provider = providerClaim.get().name();
                 log.info("[OpenAI] email + provider로 사용자 조회 시도: {}, {}", email, provider);
@@ -114,7 +114,7 @@ public class OpenAiController {
             }
         }
         
-        if (user == null) {
+        if (user == null) { //사용자를 못 찾으면 오류
             log.warn("[OpenAI] 사용자를 찾을 수 없습니다.");
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
@@ -122,10 +122,10 @@ public class OpenAiController {
         }
         
         try {
-            log.info("[OpenAI] OpenAI API 호출 시작 - 사용자: {}", user.getUserNum());
+            log.info("[OpenAI] Gemini API 호출 시작 - 사용자: {}", user.getUserNum());
             // 사용자의 MBTI 정보 가져오기 (항상 넘김, 없으면 null)
             String mbtiType = null;
-            if (user.getMbti() != null) {
+            if (user.getMbti() != null) { // MBTI 정보가 있으면
                 mbtiType = user.getMbti().getMbtiType();
                 log.info("[OpenAI] 사용자 MBTI 타입: {}", mbtiType);
             } else {

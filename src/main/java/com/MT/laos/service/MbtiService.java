@@ -58,12 +58,14 @@ public class MbtiService {
                         (j >= p ? "J" : "P");
 
         // DB 저장 처리
+        //db에서 mbti조회
         MBTI mbti = mbtiRepository.findByMbtiType(result)
                 .orElseThrow(() -> new RuntimeException("MBTI not found"));
-
+        //user조회
         User user = userRepository.findByUserNum(userNum)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        //user에 mbti설정 후 저장
         user.setMbti(mbti);
         userRepository.save(user);
 
