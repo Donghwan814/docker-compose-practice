@@ -95,11 +95,11 @@ public class SecurityConfig {
                 // 기본 로그아웃 비활성화 (JWT 방식)
                 .logout(logout -> logout.disable())
 
-                // OAuth2 소셜 로그인
+                // OAuth2 소셜 로그인 (브라우저 리다이렉트 방식)
+                // ⚠ 주의: /oauth/callback/** 엔드포인트는 우리가 직접 REST 컨트롤러(SocialAuthController)로 사용하므로,
+                //        redirectionEndpoint 를 "/oauth/callback/*" 로 설정하면 Spring Security 와 충돌이 난다.
+                //        따라서 여기서는 기본 리다이렉트 URI 패턴(/login/oauth2/code/*)만 사용하도록 redirectionEndpoint 는 제거한다.
                 .oauth2Login(oauth -> oauth
-                        .redirectionEndpoint(redir ->
-                                redir.baseUri("/oauth/callback/*") // 기본 리다이렉트 상위 url
-                        )
                         .userInfoEndpoint(userInfo ->
                                 userInfo.userService(customOAuth2UserService)
                         )

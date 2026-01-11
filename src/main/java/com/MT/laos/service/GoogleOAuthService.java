@@ -125,8 +125,25 @@ public class GoogleOAuthService {
 
             return response.getBody();
         } catch (RestClientException e) {
-            // 구글이 invalid_request, redirect_uri_mismatch 등을 응답하거나
-            // 네트워크 오류가 발생했을 때 상세 로그 남김
+            /**
+             * 여기로 들어오는 경우 예시
+             *  - client_id / client_secret 이 잘못되었거나,
+             *  - redirect_uri 가 구글 콘솔 설정값과 다르거나,
+             *  - code 가 이미 한 번 사용되어 더 이상 유효하지 않은 경우 등
+             *
+             * 구글 토큰 엔드포인트가 4xx/5xx 를 응답하면 Spring 이 HttpClientErrorException / HttpServerErrorException 을 던지는데,
+             * 둘 다 RestClientException 의 하위 타입이다.
+             *
+             * 401 이면 "클라이언트 자격 증명 오류" 가능성이 가장 높으므로, 학생들이 디버깅하기 쉽도록 메시지를 분리해서 내려준다.
+             */
+            if (e instanceof org.springframework.web.client.HttpClientErrorException httpEx
+                    && httpEx.getStatusCode() == org.springframework.http.HttpStatus.UNAUTHORIZED) {
+                log.error("[Google OAuth] 토큰 발급 HTTP 통신 오류(401 Unauthorized). client_id / client_secret / redirect_uri 를 확인하세요.", e);
+                throw new IllegalStateException("Google 토큰 발급이 401(Unauthorized) 로 거절되었습니다. " +
+                        "Google Client ID / Secret 또는 redirect_uri 설정을 확인해주세요.", e);
+            }
+
+            // 그 외 invalid_request, redirect_uri_mismatch, 네트워크 오류 등
             log.error("[Google OAuth] 토큰 발급 HTTP 통신 오류: {}", e.getMessage(), e);
             throw new IllegalStateException("Google 토큰 발급 중 통신 오류가 발생했습니다: " + e.getMessage(), e);
         }
