@@ -10,7 +10,7 @@ import org.springframework.web.client.RestTemplate;
 @Service
 public class OpenAiService {
 
-    @Value("${OPENAI_API_KEY}")
+    @Value("${ai.gemini.api-key}")
     private String apiKey;
 
     private String defalut_prompt = """
@@ -79,10 +79,16 @@ public class OpenAiService {
         this.restTemplate = restTemplate;
     }
     public String getContent(String default_prompt, String prompt, String mbti, String lang){
-        String url = "https://api.openai.com/v1/chat/completions"; //api 호출 url
+        // API 키 확인 (디버깅용 - 실제 운영에서는 제거)
+        System.out.println("[Gemini Service] API 키 확인 (앞 10자): " + (apiKey != null && apiKey.length() > 10 ? apiKey.substring(0, 10) + "..." : "null"));
+        
+        // Gemini API - gemini-2.5-flash 사용
+        String model = "gemini-2.5-flash"; 
+        String url = String.format("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey);
         HttpHeaders httpHeaders = new HttpHeaders();
-        httpHeaders.setBearerAuth(apiKey); //apiKey를 헤더에 삽입
         httpHeaders.setContentType(MediaType.APPLICATION_JSON); //JSON형식
+        
+        System.out.println("[Gemini Service] 요청 URL: " + url.replace(apiKey, "API_KEY_HIDDEN"));
 
         // language 정보를 system prompt에 먼저 추가 (userMessage 생성 전에 언어 확인)
         String languageName = "한국어";
@@ -115,7 +121,7 @@ public class OpenAiService {
                     userMessage = "한국 여행지를 추천해주세요.";
                 }
             }
-            System.out.println("[OpenAI Service] prompt 없음 - 기본 메시지 사용 (" + lang + "): " + userMessage);
+            System.out.println("[Gemini Service] prompt 없음 - 기본 메시지 사용 (" + lang + "): " + userMessage);
         } else {
             // prompt가 있으면 prompt 사용 (MBTI 포함)
             if (mbti != null && !mbti.isEmpty()) {
@@ -123,7 +129,7 @@ public class OpenAiService {
             } else {
                 userMessage = prompt;
             }
-            System.out.println("[OpenAI Service] 사용자 prompt 사용: " + userMessage);
+            System.out.println("[Gemini Service] 사용자 prompt 사용: " + userMessage);
         }
         
         // default_prompt의 플레이스홀더 치환 ({{mbti}}, {{lang}})
@@ -148,19 +154,16 @@ public class OpenAiService {
                 "- Even if the user message is in another language, respond in %s.",
                 languageName, lang, languageName, languageName, languageName);
             systemPrompt = systemPrompt + languageInstruction;
-            System.out.println("[OpenAI Service] 언어 설정: " + lang + " (" + languageName + ")");
+            System.out.println("[Gemini Service] 언어 설정: " + lang + " (" + languageName + ")");
         } else {
-            System.out.println("[OpenAI Service] 언어 정보 없음 - 기본 언어로 응답");
+            System.out.println("[Gemini Service] 언어 정보 없음 - 기본 언어로 응답");
         }
         
-        System.out.println("[OpenAI Service] MBTI 값: " + mbtiValue);
+        System.out.println("[Gemini Service] MBTI 값: " + mbtiValue);
         
-        // default_prompt를 system 메시지로, userMessage를 user 메시지로 전달
+        // Gemini API v1beta 요청 형식: systemInstruction과 contents 사용 (2.0-flash-exp는 systemInstruction 지원)
         String requestBody = String.format(
-            "{\"model\":\"gpt-4o\", \"messages\":[" +
-            "{\"role\":\"system\", \"content\":\"%s\"}," +
-            "{\"role\":\"user\", \"content\":\"%s\"}" +
-            "]}",
+            "{\"systemInstruction\":{\"parts\":[{\"text\":\"%s\"}]},\"contents\":[{\"parts\":[{\"text\":\"%s\"}]}]}",
             systemPrompt.replace("\"", "\\\"").replace("\n", "\\n"),
             userMessage.replace("\"", "\\\"").replace("\n", "\\n")
         );
@@ -169,42 +172,49 @@ public class OpenAiService {
         ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, httpEntity, String.class);
         String body = response.getBody();
         if (body == null) {
-            throw new RuntimeException("OpenAI API 응답이 null입니다.");
+            throw new RuntimeException("Gemini API 응답이 null입니다.");
         }
         
-        // JSON 파싱하여 content만 추출
+        // JSON 파싱하여 content만 추출 (Gemini 형식)
         try {
             JsonNode jsonNode = objectMapper.readTree(body);
             
-            // choices 배열 확인
-            JsonNode choices = jsonNode.path("choices");
-            if (!choices.isArray() || choices.size() == 0) {
-                throw new RuntimeException("OpenAI API 응답에 choices 배열이 없거나 비어있습니다.");
+            // candidates 배열 확인
+            JsonNode candidates = jsonNode.path("candidates");
+            if (!candidates.isArray() || candidates.size() == 0) {
+                throw new RuntimeException("Gemini API 응답에 candidates 배열이 없거나 비어있습니다.");
             }
             
-            // 첫 번째 choice의 message 확인
-            JsonNode firstChoice = choices.get(0);
-            JsonNode message = firstChoice.path("message");
-            if (message.isMissingNode()) {
-                throw new RuntimeException("OpenAI API 응답에 message 필드가 없습니다.");
+            // 첫 번째 candidate의 content 확인
+            JsonNode firstCandidate = candidates.get(0);
+            JsonNode content = firstCandidate.path("content");
+            if (content.isMissingNode()) {
+                throw new RuntimeException("Gemini API 응답에 content 필드가 없습니다.");
             }
             
-            // content 확인
-            JsonNode contentNode = message.path("content");
-            if (contentNode.isMissingNode() || contentNode.isNull()) {
-                throw new RuntimeException("OpenAI API 응답에 content 필드가 없습니다.");
+            // parts 배열 확인
+            JsonNode parts = content.path("parts");
+            if (!parts.isArray() || parts.size() == 0) {
+                throw new RuntimeException("Gemini API 응답에 parts 배열이 없거나 비어있습니다.");
             }
             
-            String content = contentNode.asText();
-            if (content == null || content.isEmpty()) {
-                throw new RuntimeException("OpenAI API 응답의 content가 비어있습니다.");
+            // 첫 번째 part의 text 확인
+            JsonNode firstPart = parts.get(0);
+            JsonNode textNode = firstPart.path("text");
+            if (textNode.isMissingNode() || textNode.isNull()) {
+                throw new RuntimeException("Gemini API 응답에 text 필드가 없습니다.");
             }
             
-            return content;
+            String text = textNode.asText();
+            if (text == null || text.isEmpty()) {
+                throw new RuntimeException("Gemini API 응답의 text가 비어있습니다.");
+            }
+            
+            return text;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new RuntimeException("OpenAI API 응답 JSON 파싱 실패: " + e.getMessage() + "\n응답 본문: " + body, e);
+            throw new RuntimeException("Gemini API 응답 JSON 파싱 실패: " + e.getMessage() + "\n응답 본문: " + body, e);
         } catch (Exception e) {
-            throw new RuntimeException("OpenAI API 응답 처리 중 오류 발생: " + e.getMessage() + "\n응답 본문: " + body, e);
+            throw new RuntimeException("Gemini API 응답 처리 중 오류 발생: " + e.getMessage() + "\n응답 본문: " + body, e);
         }
     }
 }

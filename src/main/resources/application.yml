@@ -41,5 +41,5 @@ jwt:
     header: ${JWT_REFRESH_HEADER:Authorization-refresh}
 
 ai:
-  openai:
-    api-key: ${OPENAI_API_KEY}
+  gemini:
+    api-key: ${GEMINI_API_KEY:${OPENAI_API_KEY}}
