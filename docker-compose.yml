@@ -27,7 +27,7 @@ services:
     restart: always
 
   mysql-db:
-    image: kdh9695/mysql-db:latest
+    image: kdh9695/mysql-server:latest
     container_name: mysql-db
     ports:
       - "3306:3306"
